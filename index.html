@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gong időzítő</title>
+<meta name="theme-color" content="#132149">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  /* Egy képernyős időzítő. Keskeny kereten egymás alatt, széles (dián beágyazott) kereten egymás mellett: bal oldalt a gyűrű, jobbra a beállítás és a vezérlők. */
+  :root {
+    --bg: #132149;
+    --bg-deep: #0c1533;
+    --text: #EEE6D8;
+    --muted: rgba(238,230,216,.64);
+    --line: rgba(238,230,216,.18);
+    --gold: #AC854C;
+    --display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    --body: "Jost", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 18%, #1c2d60 0%, var(--bg) 45%, var(--bg-deep) 100%);
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    font-weight: 300;
+    font-size: 15px;
+    padding: 24px 16px 32px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wrap { max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .left, .right { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  header { text-align: center; }
+  h1 { font-family: var(--display); font-weight: 400; font-size: 32px; letter-spacing: .04em; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  .ring { position: relative; width: min(76vw, 290px); aspect-ratio: 1; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+  .ring circle { fill: none; stroke-width: 4; }
+  .track { stroke: var(--line); }
+  .prog { stroke: var(--gold); stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .time { font-family: var(--display); font-size: clamp(54px, 17vw, 76px); line-height: 1; font-variant-numeric: tabular-nums; }
+  .round { color: var(--muted); font-size: 14px; letter-spacing: .14em; text-transform: uppercase; }
+  .state { color: var(--gold); font-size: 13px; letter-spacing: .1em; min-height: 18px; text-align: center; padding: 0 24px; }
+
+  .settings { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; text-align: center; }
+  .field .lbl { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  .stepper { display: flex; align-items: center; justify-content: space-between; }
+  .step { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; font-family: var(--body); }
+  .step:active { background: rgba(238,230,216,.1); }
+  .val { font-family: var(--display); font-size: 32px; min-width: 40px; font-variant-numeric: tabular-nums; }
+  .settings.locked { opacity: .45; }
+  .settings.locked .step { pointer-events: none; }
+  .total { color: var(--muted); font-size: 13px; margin-top: -6px; }
+
+  .opts { width: 100%; display: flex; flex-direction: column; gap: 12px; font-size: 14px; color: var(--muted); }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .opt input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--gold); }
+  .opt input[type=range] { flex: 1; max-width: 200px; accent-color: var(--gold); }
+
+  .controls { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { height: 54px; border-radius: 27px; border: 1px solid var(--line); background: transparent; color: var(--text); font-family: var(--body); font-size: 16px; font-weight: 400; letter-spacing: .04em; cursor: pointer; }
+  .btn:active { background: rgba(238,230,216,.1); }
+  .btn.primary { grid-column: 1 / -1; background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 500; }
+  .btn.wide { grid-column: 1 / -1; }
+  .btn.warn { border-color: var(--gold); color: var(--gold); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.55; text-align: center; max-width: 360px; }
+
+  /* Széles keret (PowerPoint dia, laptop): két oszlop, a gyűrű a keret magasságához igazodik */
+  @media (min-width: 680px) and (min-aspect-ratio: 5/4) {
+    body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3vh 4vw; }
+    .wrap { max-width: 1100px; width: 100%; flex-direction: row; align-items: center; justify-content: center; gap: 6vw; }
+    .left { width: auto; flex: 0 0 auto; }
+    .right { width: auto; flex: 0 1 380px; gap: 14px; }
+    .ring { width: min(72vh, 44vw); }
+    .time { font-size: min(14vh, 9vw); }
+    .round { font-size: min(2.4vh, 15px); }
+    h1 { font-size: min(5vh, 32px); }
+    .btn { height: min(7vh, 54px); }
+    .step { width: min(6vh, 44px); height: min(6vh, 44px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .prog { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="left">
+    <header>
+      <h1>Gong időzítő</h1>
+      <div class="sub">Körönként egy gongütés, a végén három.</div>
+    </header>
+    <div class="ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="54"></circle>
+        <circle class="prog" id="prog" cx="60" cy="60" r="54"></circle>
+      </svg>
+      <div class="center">
+        <div class="time" id="time">5:00</div>
+        <div class="round" id="round">5 kör</div>
+        <div class="state" id="state"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="settings" id="settings">
+      <div class="field">
+        <span class="lbl">Perc / kör</span>
+        <div class="stepper">
+          <button type="button" class="step" id="minDown" aria-label="Kevesebb perc">−</button>
+          <span class="val" id="minVal">5</span>
+          <button type="button" class="step" id="minUp" aria-label="Több perc">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lbl">Körök száma</span>
+        <div class="stepper">
+          <button type="button" class="step" id="roundsDown" aria-label="Kevesebb kör">−</button>
+          <span class="val" id="roundsVal">5</span>
+          <button type="button" class="step" id="roundsUp" aria-label="Több kör">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="total" id="total">Összesen 25 perc</div>
+
+    <div class="opts">
+      <label class="opt" for="startGong"><span>Gong az indításkor is</span><input type="checkbox" id="startGong" checked></label>
+      <label class="opt" for="vol"><span>Hangerő</span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.9"></label>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn primary" id="startBtn">Indítás</button>
+      <button type="button" class="btn primary" id="pauseBtn" hidden>Szünet</button>
+      <button type="button" class="btn primary" id="resumeBtn" hidden>Folytatás</button>
+      <button type="button" class="btn" id="skipBtn" hidden>Kör vége most</button>
+      <button type="button" class="btn" id="resetBtn" hidden>Leállítás</button>
+      <button type="button" class="btn wide" id="testBtn">Gong próba</button>
+    </div>
+
+    <div class="hint">Vetítés előtt nyomd meg a „Gong próba” gombot. A hangot maga az oldal állítja elő, futás közben az oldal ébren tartja a képernyőt, ha a böngésző engedi.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function showError(msg) { var s = $("state"); if (s) s.textContent = msg; }
+
+  try {
+    var MIN = 1, MAX = 10;
+    var cfg = { min: 5, rounds: 5 };
+    try {
+      var saved = JSON.parse(localStorage.getItem("gong-cfg") || "null");
+      if (saved && saved.min >= MIN && saved.min <= MAX && saved.rounds >= MIN && saved.rounds <= MAX) { cfg.min = saved.min; cfg.rounds = saved.rounds; }
+    } catch (e) {}
+
+    var prog = $("prog"), C = 2 * Math.PI * 54;
+    prog.style.strokeDasharray = C;
+    prog.style.strokeDashoffset = 0;
+
+    // ---------- Hang: élő gong-szintézis Web Audióval (az első koppintás indítja) ----------
+    var ac = null, master = null, verb = null;
+    function audio() {
+      if (ac) { if (ac.state === "suspended") ac.resume(); return ac; }
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { showError("Ez a böngésző nem tud hangot lejátszani."); return null; }
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+      ac = new AC();
+      master = ac.createGain(); master.gain.value = vol();
+      master.connect(ac.destination);
+      var len = Math.floor(ac.sampleRate * 4), ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (var ch = 0; ch < 2; ch++) { var d = ir.getChannelData(ch); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      verb = ac.createConvolver(); verb.buffer = ir;
+      var wet = ac.createGain(); wet.gain.value = 0.25;
+      verb.connect(wet); wet.connect(master);
+      if (ac.state === "suspended") ac.resume();
+      return ac;
+    }
+    function vol() { return parseFloat($("vol").value); }
+
+    var F0 = 330;
+    var PARTIALS = [
+      [1.0, 0.95, 9], [1.006, 0.45, 9], [2.32, 0.38, 6], [2.338, 0.2, 6],
+      [3.17, 0.14, 4], [4.25, 0.1, 2.5]
+    ];
+    function strike(at, vel) {
+      var t = Math.max(at, ac.currentTime + 0.02);
+      var bus = ac.createGain(); bus.gain.value = 0.2 * vel;
+      bus.connect(master); bus.connect(verb);
+      PARTIALS.forEach(function (p) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = "sine"; o.frequency.value = F0 * p[0];
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(p[1], t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + p[2]);
+        o.connect(g); g.connect(bus);
+        o.start(t); o.stop(t + p[2] + 0.1);
+      });
+      var nLen = Math.floor(ac.sampleRate * 0.12), nb = ac.createBuffer(1, nLen, ac.sampleRate), nd = nb.getChannelData(0);
+      for (var k = 0; k < nLen; k++) nd[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / nLen, 4);
+      var ns = ac.createBufferSource(); ns.buffer = nb;
+      var lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2400;
+      var ng = ac.createGain(); ng.gain.value = 0.55;
+      ns.connect(lp); lp.connect(ng); ng.connect(bus); ns.start(t);
+    }
+    function gong() { if (!audio()) return; master.gain.value = vol(); strike(ac.currentTime + 0.05, 1); }
+    function finalGong() { if (!audio()) return; master.gain.value = vol(); var n = ac.currentTime + 0.05; strike(n, 0.9); strike(n + 4.5, 0.95); strike(n + 9, 1); }
+
+    // ---------- Ébren tartás ----------
+    var lock = null;
+    function wake() { try { if ("wakeLock" in navigator && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) {} }
+    function sleep() { try { if (lock) lock.release(); } catch (e) {} lock = null; }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") { if (state === "running") wake(); if (ac && ac.state === "suspended") ac.resume(); tick(); }
+    });
+
+    // ---------- Időzítő ----------
+    var state = "idle", round = 1, endAt = 0, left = 0, timer = null, resetArmed = null;
+    function roundMs() { return cfg.min * 60000; }
+    function fmt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); var r = s % 60; return Math.floor(s / 60) + ":" + (r < 10 ? "0" : "") + r; }
+
+    function render() {
+      $("minVal").textContent = cfg.min; $("roundsVal").textContent = cfg.rounds;
+      $("total").textContent = "Összesen " + (cfg.min * cfg.rounds) + " perc";
+      var rem = state === "running" ? endAt - Date.now() : state === "paused" ? left : state === "done" ? 0 : roundMs();
+      $("time").textContent = fmt(rem);
+      $("round").textContent = state === "idle" ? cfg.rounds + " kör" : state === "done" ? "Vége" : round + ". kör / " + cfg.rounds;
+      $("state").textContent = state === "paused" ? "SZÜNET" : state === "done" ? "Köszönjük a jelenlétet" : "";
+      var frac = state === "idle" ? 0 : state === "done" ? 1 : 1 - Math.max(0, rem) / roundMs();
+      prog.style.strokeDashoffset = C * frac;
+      var active = state === "running" || state === "paused";
+      $("settings").classList.toggle("locked", active);
+      $("startBtn").hidden = active;
+      $("startBtn").textContent = state === "done" ? "Újra" : "Indítás";
+      $("pauseBtn").hidden = state !== "running";
+      $("resumeBtn").hidden = state !== "paused";
+      $("skipBtn").hidden = !active;
+      $("resetBtn").hidden = !active;
+    }
+
+    function tick() {
+      if (state !== "running") return;
+      if (Date.now() >= endAt) {
+        if (round < cfg.rounds) { gong(); round++; endAt += roundMs(); if (endAt <= Date.now()) endAt = Date.now() + roundMs(); }
+        else { finalGong(); state = "done"; stopTimer(); sleep(); }
+      }
+      render();
+    }
+    function startTimer() { stopTimer(); timer = setInterval(tick, 200); }
+    function stopTimer() { if (timer) clearInterval(timer); timer = null; }
+    function disarmReset() { if (resetArmed) { clearTimeout(resetArmed); resetArmed = null; } var b = $("resetBtn"); b.textContent = "Leállítás"; b.classList.remove("warn"); }
+
+    $("startBtn").addEventListener("click", function () {
+      audio();
+      round = 1; endAt = Date.now() + roundMs(); state = "running";
+      if ($("startGong").checked) gong();
+      startTimer(); wake(); render();
+    });
+    $("pauseBtn").addEventListener("click", function () { left = endAt - Date.now(); state = "paused"; stopTimer(); disarmReset(); render(); });
+    $("resumeBtn").addEventListener("click", function () { audio(); endAt = Date.now() + left; state = "running"; startTimer(); wake(); render(); });
+    $("skipBtn").addEventListener("click", function () { audio(); if (state === "paused") { state = "running"; startTimer(); } endAt = Date.now(); tick(); });
+    $("resetBtn").addEventListener("click", function () {
+      var b = $("resetBtn");
+      if (!resetArmed) { b.textContent = "Biztos? Kattints újra"; b.classList.add("warn"); resetArmed = setTimeout(disarmReset, 3000); return; }
+      disarmReset(); state = "idle"; stopTimer(); sleep(); render();
+    });
+    $("testBtn").addEventListener("click", gong);
+    $("vol").addEventListener("input", function () { if (master) master.gain.value = vol(); });
+
+    function bump(k, d) {
+      if (state === "running" || state === "paused") return;
+      cfg[k] = Math.min(MAX, Math.max(MIN, cfg[k] + d));
+      if (state === "done") state = "idle";
+      try { localStorage.setItem("gong-cfg", JSON.stringify(cfg)); } catch (e) {}
+      render();
+    }
+    $("minDown").addEventListener("click", function () { bump("min", -1); });
+    $("minUp").addEventListener("click", function () { bump("min", 1); });
+    $("roundsDown").addEventListener("click", function () { bump("rounds", -1); });
+    $("roundsUp").addEventListener("click", function () { bump("rounds", 1); });
+
+    render();
+  } catch (err) {
+    showError("Hiba: " + (err && err.message ? err.message : err));
+  }
+})();
+</script>
+</body>
+</html>
